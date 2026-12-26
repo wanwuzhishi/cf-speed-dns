@@ -184,16 +184,22 @@ def main():
         print(f"错误: 未找到 {CF_DNS_NAME} 的 DNS 记录")
         return
 
-    # 检查记录数量是否足够
+    # 取前 N 个（与 DNS 记录数一致），并按集合对齐：
+    # 原脚本按列表顺序一对一赋值，但 Cloudflare 返回记录的先后并不保证和 ipTop10 一致，
+    # 一旦错位就会触发 81058 "An identical record already exists" / 把记录改乱。
+    # 这里只更新“当前内容不在目标集合”的记录，用“目标里有、当前没有”的 IP 来填。
+    desired = ip_addresses[:len(dns_records)]
     if len(ip_addresses) > len(dns_records):
         print(f"警告: IP 数量({len(ip_addresses)})超过 DNS 记录数量({len(dns_records)})，只更新前 {len(dns_records)} 个")
-        ip_addresses = ip_addresses[:len(dns_records)]
-
-    # 更新 DNS 记录
+    current = {r['content'] for r in dns_records}
     push_plus_content = []
-    for index, ip_address in enumerate(ip_addresses):
-        dns = update_dns_record(dns_records[index], CF_DNS_NAME, ip_address)
-        push_plus_content.append(dns)
+    if set(desired) == current:
+        print('DNS 记录已是最新，跳过')
+    else:
+        need = [ip for ip in desired if ip not in current]
+        stale = [r for r in dns_records if r['content'] not in desired]
+        for rec, ip_address in zip(stale, need):
+            push_plus_content.append(update_dns_record(rec, CF_DNS_NAME, ip_address))
 
     # 发送推送
     if push_plus_content:
