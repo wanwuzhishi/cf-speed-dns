@@ -20,6 +20,21 @@ jobs:
           python-version: 3.12
       - name: 'Install dependencies'
         run: if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+      - name: 'debug token'
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os, urllib.request
+          tok = os.environ.get('CF_API_TOKEN', '')
+          print('token len', len(tok), 'prefix', tok[:5])
+          req = urllib.request.Request('https://api.cloudflare.com/client/v4/accounts/b1bbbb8cdacd80d8062329195ce41a0c/tokens/verify', headers={'Authorization': 'Bearer ' + tok})
+          try:
+              r = urllib.request.urlopen(req, timeout=20)
+              print('verify status', r.status, r.read()[:200])
+          except Exception as e:
+              print('verify err', e)
+          PY
       - name: 'run dnscf'
         env:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
